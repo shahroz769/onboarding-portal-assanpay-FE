@@ -39,7 +39,15 @@ export const Route = createFileRoute('/_app/cases/$caseId')({
   loader: async ({ context: { queryClient }, params: { caseId }, preload }) => {
     // Hovering a case link (a table row) must not fetch it; the click does.
     if (preload) return
-    const detail = await loadCaseDetailPage(queryClient, caseId)
+    // Opened from a cases list, the cache already knows the workflow, so its
+    // renderer downloads alongside the requests. Otherwise (a direct link, or
+    // the case moved queues) it starts once the case says which one it is.
+    const detail = await loadCaseDetailPage(
+      queryClient,
+      caseId,
+      (workflowType) =>
+        preloadQueueRenderer(resolveQueueWorkflowType({ workflowType })),
+    )
     preloadQueueRenderer(resolveQueueWorkflowType(detail.queue))
   },
   errorComponent: CaseDetailsError,

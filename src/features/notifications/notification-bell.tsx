@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Bell } from 'lucide-react'
 import { CatchBoundary, useLocation } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { NumberFlip } from '#/components/number-flip'
 import { Badge } from '#/components/ui/badge'
@@ -10,7 +11,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '#/components/ui/popover'
-import { useUnreadCountQuery } from '#/hooks/use-notifications-query'
+import {
+  notificationsInfiniteQueryOptions,
+  useUnreadCountQuery,
+} from '#/hooks/use-notifications-query'
 import { cn } from '#/lib/utils'
 
 import { NotificationsPopoverContent } from './notifications-popover'
@@ -50,10 +54,20 @@ function NotificationBellUnavailable() {
 }
 
 function NotificationBellButton() {
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const { data: unreadCount = 0 } = useUnreadCountQuery()
 
   const hasUnread = unreadCount > 0
+
+  // Hover or focus starts the list the popover opens on (the same filter
+  // rule as NotificationsPopoverContent), so it usually opens with data.
+  // Repeat hovers are deduped by the list's stale time.
+  const prefetchList = () => {
+    void queryClient.prefetchInfiniteQuery(
+      notificationsInfiniteQueryOptions(hasUnread ? 'unread' : 'all'),
+    )
+  }
 
   // Keep the last count visible while the badge animates out at 0.
   const [lastCount, setLastCount] = useState(unreadCount)
@@ -70,6 +84,8 @@ function NotificationBellButton() {
             size="icon"
             className="relative rounded-full hover:bg-foreground/10 dark:hover:bg-foreground/15"
             aria-label={`Notifications${hasUnread ? ` (${unreadCount} unread)` : ''}`}
+            onPointerEnter={prefetchList}
+            onFocus={prefetchList}
           />
         }
       >

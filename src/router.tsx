@@ -18,6 +18,9 @@ export function getRouter() {
     routeTree,
     context,
     scrollRestoration: true,
+    // Pages scroll inside the app shell's <main>, not the window, so a new
+    // page must reset that element too (back/forward still restores it).
+    scrollToTopSelectors: ['#main-content'],
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     defaultErrorComponent: DefaultRouteError,

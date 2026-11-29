@@ -9,7 +9,6 @@ import {
 import { Checkbox } from '#/components/ui/checkbox'
 import { useAuth } from '#/features/auth/auth-client'
 import {
-  CASES_KEY,
   casesTableQueryOptions,
   queuesQueryOptions,
   useBulkAssignCasesMutation,
@@ -163,10 +162,8 @@ function CasesTableProviderState({
     const nextOrder =
       isSameColumn && filters.sortOrder === 'asc' ? 'desc' : 'asc'
 
-    if (!isSameColumn) {
-      queryClient.removeQueries({ queryKey: CASES_KEY })
-    }
-
+    // The previous rows stay dimmed (keepPreviousData) while the new order
+    // loads; other cached case lists are left alone.
     setFilters({ sortBy: columnId, sortOrder: nextOrder })
   }
 

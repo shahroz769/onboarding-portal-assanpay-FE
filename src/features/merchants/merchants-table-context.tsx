@@ -1,11 +1,10 @@
 import { createContext, use, useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 
 import { Checkbox } from '#/components/ui/checkbox'
 import { useAuth } from '#/features/auth/auth-client'
 import {
-  MERCHANTS_KEY,
   merchantsTableQueryOptions,
   useBulkPriorityMutation,
   useBulkTerminateMutation,
@@ -183,7 +182,6 @@ function useMerchantFilters() {
 }
 
 function MerchantsTableProvider({ children }: { children: React.ReactNode }) {
-  const queryClient = useQueryClient()
   const { user } = useAuth()
   const userRole = user?.roleType ?? 'agent'
   const { filters, setFilter, setFilters } = useMerchantFilters()
@@ -193,10 +191,8 @@ function MerchantsTableProvider({ children }: { children: React.ReactNode }) {
     const nextOrder =
       isSameColumn && filters.sortOrder === 'asc' ? 'desc' : 'asc'
 
-    if (!isSameColumn) {
-      queryClient.removeQueries({ queryKey: MERCHANTS_KEY })
-    }
-
+    // The previous rows stay dimmed (keepPreviousData) while the new order
+    // loads; cached merchant details and picker options are left alone.
     setFilters({ sortBy: columnId, sortOrder: nextOrder })
   }
 

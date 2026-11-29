@@ -42,13 +42,17 @@ import type {
   Priority,
 } from '#/schemas/merchants.schema'
 
+/** Prefix of every merchant query: lists, options and detail tabs. */
 export const MERCHANTS_KEY = ['merchants'] as const
+/** Prefix of the merchants table lists only, so list cache edits never reach
+ * detail tabs or picker options. */
+export const MERCHANTS_LIST_KEY = [...MERCHANTS_KEY, 'list'] as const
 export const MERCHANTS_PAGE_SIZE = 30
-export const MERCHANT_OPTIONS_KEY = ['merchants', 'options'] as const
+export const MERCHANT_OPTIONS_KEY = [...MERCHANTS_KEY, 'options'] as const
 
 /** Build a stable infinite-query key from filters. */
 export function merchantsInfiniteKey(filters: MerchantFilters) {
-  return [...MERCHANTS_KEY, filters] as const
+  return [...MERCHANTS_LIST_KEY, filters] as const
 }
 
 export function merchantsInfiniteQueryOptions(filters: MerchantFilters) {
@@ -191,7 +195,7 @@ function updateMerchantInMerchantLists(
   updater: (merchant: MerchantListItem) => MerchantListItem,
 ) {
   queryClient.setQueriesData<InfiniteData<MerchantListResponse>>(
-    { queryKey: MERCHANTS_KEY },
+    { queryKey: MERCHANTS_LIST_KEY },
     (old) => {
       if (!old || !Array.isArray(old.pages)) return old
       return {
@@ -221,12 +225,14 @@ export function useUpdatePriorityMutation() {
       note?: string
     }) => updateMerchantPriority({ merchantId, priority, note }),
     onMutate: async ({ merchantId, priority, note }) => {
-      await queryClient.cancelQueries({ queryKey: MERCHANTS_KEY })
+      // Lists only: cancelling here must not abort a detail tab or picker
+      // fetch, and a rollback must not overwrite their newer data.
+      await queryClient.cancelQueries({ queryKey: MERCHANTS_LIST_KEY })
 
       const previous = queryClient.getQueriesData<
         InfiniteData<MerchantListResponse>
       >({
-        queryKey: MERCHANTS_KEY,
+        queryKey: MERCHANTS_LIST_KEY,
       })
 
       updateMerchantInMerchantLists(queryClient, merchantId, (merchant) => ({
@@ -280,12 +286,14 @@ export function useTerminateMerchantMutation() {
       deleteDriveFiles: boolean
     }) => terminateMerchant(merchantId, reason, deleteDriveFiles),
     onMutate: async ({ merchantId }) => {
-      await queryClient.cancelQueries({ queryKey: MERCHANTS_KEY })
+      // Lists only: cancelling here must not abort a detail tab or picker
+      // fetch, and a rollback must not overwrite their newer data.
+      await queryClient.cancelQueries({ queryKey: MERCHANTS_LIST_KEY })
 
       const previous = queryClient.getQueriesData<
         InfiniteData<MerchantListResponse>
       >({
-        queryKey: MERCHANTS_KEY,
+        queryKey: MERCHANTS_LIST_KEY,
       })
 
       updateMerchantInMerchantLists(queryClient, merchantId, (merchant) => ({

@@ -65,6 +65,7 @@ import type {
   EmailRecipientType,
   CaseListResponse,
   Queue,
+  QueueWorkflowType,
 } from '#/schemas/cases.schema'
 import { CASES_KEY, QUEUES_KEY } from './use-cases-query'
 import { userDirectoryQueryOptions } from './use-users-query'
@@ -144,16 +145,22 @@ function cachedCaseWorkflowType(queryClient: QueryClient, caseId: string) {
  * the case's workflow (opened from a cases list), otherwise as soon as the
  * case says which workflow it is in. Resolves with the case; a failed case
  * request rejects into the route's errorComponent.
+ *
+ * `onCachedWorkflowType` runs before the case request is awaited when the
+ * cache already knows the workflow, so the route can start downloading the
+ * workflow's renderer alongside the requests instead of after them.
  */
 export async function loadCaseDetailPage(
   queryClient: QueryClient,
   caseId: string,
+  onCachedWorkflowType?: (workflowType: QueueWorkflowType) => void,
 ) {
   void queryClient.prefetchQuery(caseCommentsQueryOptions(caseId))
   void queryClient.prefetchQuery(caseHistoryQueryOptions(caseId))
   void queryClient.prefetchQuery(userDirectoryQueryOptions())
   const knownWorkflowType = cachedCaseWorkflowType(queryClient, caseId)
   if (knownWorkflowType) {
+    onCachedWorkflowType?.(knownWorkflowType)
     prefetchCaseWorkflowConfiguration(queryClient, knownWorkflowType)
   }
   const detail = await queryClient.ensureQueryData(

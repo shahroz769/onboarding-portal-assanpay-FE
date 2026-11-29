@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
 import { toast } from 'sonner'
 
@@ -406,13 +407,24 @@ export function useUploadAgreementDraftMutation() {
   })
 }
 
+/**
+ * The sub-merchant picker options (case documents review) are built by the
+ * server from the drafts table, so a draft change refreshes both lists.
+ */
+function invalidateSubMerchantQueries(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: SUB_MERCHANT_DRAFTS_KEY }),
+    queryClient.invalidateQueries({ queryKey: SUB_MERCHANT_OPTIONS_KEY }),
+  ])
+}
+
 export function useCreateSubMerchantDraftMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createSubMerchantDraft,
     onSuccess: async () => {
       toast.success('Sub-merchant draft added.')
-      await queryClient.invalidateQueries({ queryKey: CONFIGURATION_KEY })
+      await invalidateSubMerchantQueries(queryClient)
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Failed to add sub-merchant.'))
@@ -426,7 +438,7 @@ export function useUpdateSubMerchantDraftMutation() {
     mutationFn: updateSubMerchantDraft,
     onSuccess: async () => {
       toast.success('Sub-merchant updated.')
-      await queryClient.invalidateQueries({ queryKey: CONFIGURATION_KEY })
+      await invalidateSubMerchantQueries(queryClient)
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'Failed to update sub-merchant.'))

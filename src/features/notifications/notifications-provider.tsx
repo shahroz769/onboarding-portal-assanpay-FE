@@ -26,6 +26,9 @@ import { showNotificationToast } from './notification-toast'
 /** Data fetched this recently is current enough to skip on a stream (re)open. */
 const RECENT_FETCH_MS = 5_000
 
+/** A tab hidden longer than this force-refreshes case data on return. */
+const CASE_REFRESH_AFTER_HIDDEN_MS = 5_000
+
 /**
  * Headless side-effect component. Mount once inside the auth-gated app layout.
  * - Opens an SSE connection to receive live notifications for the current user.
@@ -61,13 +64,21 @@ export function NotificationsProvider() {
 
   // The single tab-return refresh (the QueryClient disables
   // refetchOnWindowFocus). Case data is force-refreshed because SSE is paused
-  // while hidden and may have missed updates; everything else on screen is
-  // refetched only if stale, matching TanStack's focus-refetch behaviour.
-  const syncVisibleTab = useEffectEvent(() => {
+  // while hidden and may have missed updates, but only after a real absence:
+  // a quick alt-tab would otherwise refetch the open case every time.
+  // Everything else on screen is refetched only if stale, matching
+  // TanStack's focus-refetch behaviour.
+  const syncVisibleTab = useEffectEvent((hiddenForMs: number) => {
+    const caseRefreshes =
+      hiddenForMs > CASE_REFRESH_AFTER_HIDDEN_MS
+        ? [
+            queryClient.invalidateQueries({ queryKey: CASE_DETAIL_KEY }),
+            queryClient.invalidateQueries({ queryKey: CASE_HISTORY_KEY }),
+            queryClient.invalidateQueries({ queryKey: CASES_KEY }),
+          ]
+        : []
     void Promise.all([
-      queryClient.invalidateQueries({ queryKey: CASE_DETAIL_KEY }),
-      queryClient.invalidateQueries({ queryKey: CASE_HISTORY_KEY }),
-      queryClient.invalidateQueries({ queryKey: CASES_KEY }),
+      ...caseRefreshes,
       // Runs after the invalidations above have started, so it joins those
       // in-flight fetches (cancelRefetch: false) instead of restarting them.
       queryClient.refetchQueries(

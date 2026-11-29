@@ -68,39 +68,55 @@ function AppLayout() {
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(
     null,
   )
-  const matches = useRouterState({
-    select: (state) => state.matches,
+  // Only the fields the shell renders. Structural sharing keeps the previous
+  // object when they are unchanged, so search, filter and sort changes (which
+  // replace every match) don't re-render the layout.
+  const {
+    showsPendingFallback,
+    isCaseDetailRoute,
+    isMerchantDetailRoute,
+    title,
+    subtitle,
+    staticHidePageShell,
+    fitViewport,
+    caseId,
+    merchantId,
+  } = useRouterState({
+    select: (state) => {
+      const { matches } = state
+      const caseDetailMatch = matches.find(
+        (match) => match.routeId === '/_app/cases/$caseId',
+      )
+      const merchantDetailMatch = matches.find(
+        (match) => match.routeId === '/_app/merchants/$merchantId',
+      )
+      const staticData = [...matches]
+        .reverse()
+        .find((match) => match.staticData?.title)?.staticData
+      return {
+        // A route's skeleton is on screen: styles.css animates its arrival
+        // (see trackRouteTransitions in lib/route-transitions.ts).
+        showsPendingFallback: matches.some(
+          (match) => match.status === 'pending',
+        ),
+        isCaseDetailRoute: caseDetailMatch !== undefined,
+        isMerchantDetailRoute: merchantDetailMatch !== undefined,
+        title: staticData?.title ?? '',
+        subtitle: staticData?.subtitle,
+        staticHidePageShell: staticData?.hidePageShell ?? false,
+        fitViewport: staticData?.fitViewport ?? false,
+        caseId: (caseDetailMatch?.params as { caseId?: string } | undefined)
+          ?.caseId,
+        merchantId: (
+          merchantDetailMatch?.params as { merchantId?: string } | undefined
+        )?.merchantId,
+      }
+    },
+    structuralSharing: true,
   })
-  // A route's skeleton is on screen: styles.css animates its arrival (see
-  // trackRouteTransitions in lib/route-transitions.ts).
-  const showsPendingFallback = matches.some(
-    (match) => match.status === 'pending',
-  )
-  const isCaseDetailRoute = matches.some(
-    (match) => match.routeId === '/_app/cases/$caseId',
-  )
-  const activeMatch = [...matches]
-    .reverse()
-    .find((match) => match.staticData?.title)
-  const staticData = activeMatch?.staticData
-  const title = staticData?.title ?? ''
-  const subtitle = staticData?.subtitle
-  const hidePageShell =
-    isCaseDetailRoute || (staticData?.hidePageShell ?? false)
-  const fitViewport = staticData?.fitViewport ?? false
-  const caseDetailMatch = matches.find(
-    (match) => match.routeId === '/_app/cases/$caseId',
-  )
-  const merchantDetailMatch = matches.find(
-    (match) => match.routeId === '/_app/merchants/$merchantId',
-  )
+  const hidePageShell = isCaseDetailRoute || staticHidePageShell
   // Breadcrumb labels come from the detail pages' own queries. `enabled:
   // false` only reads the shared cache: the layout never sends a request.
-  const caseId = (caseDetailMatch?.params as { caseId?: string } | undefined)
-    ?.caseId
-  const merchantId = (
-    merchantDetailMatch?.params as { merchantId?: string } | undefined
-  )?.merchantId
   const { data: caseDetail } = useQuery({
     ...caseDetailQueryOptions(caseId ?? ''),
     enabled: false,
@@ -175,7 +191,7 @@ function AppLayout() {
                       </BreadcrumbPage>
                     </BreadcrumbItem>
                   </>
-                ) : merchantDetailMatch ? (
+                ) : isMerchantDetailRoute ? (
                   <>
                     <BreadcrumbItem className="shrink-0">
                       <BreadcrumbLink render={<Link to="/merchants" />}>

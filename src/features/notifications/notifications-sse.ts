@@ -27,7 +27,8 @@ interface SubscribeOptions {
   onOpen?: () => void
   onError?: (err: unknown) => void
   onInvalidEvent?: () => void
-  onVisible?: () => void
+  /** The tab is visible again after `hiddenForMs` hidden (the stream was paused). */
+  onVisible?: (hiddenForMs: number) => void
 }
 
 /**
@@ -64,6 +65,8 @@ export function createNotificationsSseClient(options: SubscribeOptions) {
   /** A 401 already got a fresh token; a second one in a row backs off. */
   let retriedAfterRefresh = false
   let invalidEventReported = false
+  /** When the tab was last hidden; null while visible. */
+  let hiddenAt: number | null = isHidden() ? Date.now() : null
 
   function transition(next: ConnectionState) {
     if (state.kind === 'stopped') return
@@ -256,10 +259,13 @@ export function createNotificationsSseClient(options: SubscribeOptions) {
     if (state.kind === 'stopped') return
     if (document.visibilityState === 'visible') {
       attempts = 0
-      options.onVisible?.()
+      const hiddenForMs = hiddenAt === null ? 0 : Date.now() - hiddenAt
+      hiddenAt = null
+      options.onVisible?.(hiddenForMs)
       // Leaving starting or backoff cancels its pending connect.
       if (state.kind !== 'connecting' && state.kind !== 'open') void connect()
     } else {
+      hiddenAt ??= Date.now()
       transition({ kind: 'paused' })
     }
   }

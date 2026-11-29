@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, getRouteApi } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import { EyeIcon, ListChecks, ListRestart, Play, Store } from 'lucide-react'
@@ -23,7 +23,6 @@ import {
   TooltipTrigger,
 } from '#/components/ui/tooltip'
 import {
-  EP_MERCHANTS_KEY,
   epMerchantsInfiniteQueryOptions,
   epMerchantsTableFilters,
 } from '#/hooks/use-ep-sub-merchants-query'
@@ -359,7 +358,6 @@ function createColumns({
 export function EpMerchantsTable() {
   const search = routeApi.useSearch()
   const navigate = routeApi.useNavigate()
-  const queryClient = useQueryClient()
   const [triggerMerchant, setTriggerMerchant] = useState<EpMerchant | null>(
     null,
   )
@@ -375,9 +373,7 @@ export function EpMerchantsTable() {
 
   const handleSort = (column: EpMerchantSortableColumn) => {
     const isSameColumn = search.sortBy === column
-    if (!isSameColumn) {
-      queryClient.removeQueries({ queryKey: EP_MERCHANTS_KEY })
-    }
+    // The previous rows stay dimmed (keepPreviousData) while the new order loads.
     setSearch({
       sortBy: column,
       sortOrder: isSameColumn && search.sortOrder === 'asc' ? 'desc' : 'asc',
