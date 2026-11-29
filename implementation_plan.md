@@ -6,6 +6,32 @@ Cut avoidable latency and network waste across the portal without changing the b
 
 ---
 
+## Status at a glance (updated 2026-11-29)
+
+| Phase | Status | Notes |
+| :--- | :--- | :--- |
+| 0 — Setup and baseline | ✅ Done (except bundle report) | Browser baseline captured with Chrome DevTools MCP. Bundle report needs build approval |
+| 1 — Cache bugs | ✅ Done, browser-verified | 1 check outstanding: sub-merchant draft refresh (needs OK to upload a test file) |
+| 2 — Small targeted wins | ✅ Done, each verified before/after | — |
+| 3 — Network efficiency | ⏳ Not started | 3.1 downgraded by the baseline (search sends a single request) |
+| 4 — Hover data preloading | ⏳ Not started | Confirmed worthwhile: uncached merchant tabs skeleton for 450–550ms |
+| 5 — Bundle | ⏳ Not started | Measuring the gain needs a build |
+| 6 — Same-origin API | ⏳ Needs your decision | Hosting and cookie domain |
+| 7 — Backend: slow endpoints | ⏳ Not started (new) | `GET /api/cases/:id` 0.7–1.5s, the biggest single cost when opening a case |
+| 8 — Virtualizer reflow | ⏳ Not started (new, low) | 41–74ms forced layout per sort |
+
+**Open decisions for you:**
+1. Sort/filter loading state: keep the skeleton (current) or fade the previous rows until the new ones arrive (see Phase 1 notes).
+2. OK to create a test sub-merchant draft (uploads a file, may touch Google Drive) to finish the Phase 1 check?
+3. OK to run one `vite build` for the bundle report and production timings?
+4. Phase 6: serve the API under the frontend's origin?
+
+**Git state:**
+- Phases 1 and 2 are committed in `a2a7dad` (2026-11-29 17:48, not pushed): 12 source files, `.mcp.json` (Chrome DevTools MCP, localhost-only browser), and the `package.json` / `bun.lock` dependency bumps that weren't made as part of this plan.
+- Later edits to this plan file are uncommitted.
+
+---
+
 ## Already in place — do not re-implement
 
 | Item | Where |
@@ -24,7 +50,7 @@ Cut avoidable latency and network waste across the portal without changing the b
 
 ## Phase 0 — Setup and baseline (before any code change)
 
-1. `bun install` (required: `node_modules` is missing, so typecheck, lint and the TanStack skill files are unavailable).
+1. ~~`bun install`~~ Not needed: dependencies were already installed (an early check misread the folder).
 2. Record a baseline in DevTools so every later phase can be compared against it:
    - Network request count and timings for: cold sign-in → dashboard; cases sort-column change; merchant tab switching; alt-tab away and back on a case page; typing a search term.
    - React Profiler trace for a cases table search and for selecting rows.
@@ -93,7 +119,7 @@ Measured on the **dev server** with a debugger attached, so script and render ti
   - `src/features/cases/cases-table-context.tsx:167`
   - `src/features/merchants/merchants-table-context.tsx:197`
   - `src/features/ep-sub-merchants/ep-merchants-table.tsx:379`
-- Why: `keepPreviousData` already dims the old rows while the new sort loads. Worse, `MERCHANTS_KEY = ['merchants']` prefixes the merchant **detail** and **options** keys, so today every sort change also throws away all cached merchant tabs and the merchant picker.
+- Why: wiping the cache throws away lists the user has already loaded, so returning to a previous sort reloads it. (The table shows a skeleton for a not-yet-loaded sort either way; see the browser check above.) Worse, `MERCHANTS_KEY = ['merchants']` prefixes the merchant **detail** and **options** keys, so today every sort change also throws away all cached merchant tabs and the merchant picker.
 
 ### 1.2 Fix sub-merchant options going stale
 - `useCreateSubMerchantDraftMutation` and `useUpdateSubMerchantDraftMutation` must invalidate **both** `SUB_MERCHANT_DRAFTS_KEY` and `SUB_MERCHANT_OPTIONS_KEY`.
@@ -122,6 +148,7 @@ Measured on the **dev server** with a debugger attached, so script and render ti
 
 ### 2.1 Start the case renderer chunk earlier
 - In `loadCaseDetailPage`, call `preloadQueueRenderer(knownWorkflowType)` as soon as `cachedCaseWorkflowType` resolves, before awaiting the case detail. Keep the existing post-response call for direct links.
+- As built: `loadCaseDetailPage` takes an `onCachedWorkflowType` callback, and the route passes `preloadQueueRenderer` (keeps the hook free of the renderer registry).
 
 ### 2.2 Prefetch notifications from the bell
 - On `pointerenter`/`focus` of the bell trigger, `prefetchInfiniteQuery(notificationsInfiniteQueryOptions(<default filter>))`. The 30s stale time dedupes repeats.
@@ -136,13 +163,15 @@ Measured on the **dev server** with a debugger attached, so script and render ti
 
 ### 2.5 Throttle the tab-return sync by how long the tab was hidden
 - In `NotificationsProvider.syncVisibleTab`, record when the tab hides. On return, force-invalidate case detail, history and lists only if it was hidden for more than ~5s. Always keep the `refetchQueries({ type: 'active', stale: true })` part.
+- As built: the SSE client records the hide time (a client created in a hidden tab counts as hidden from the start) and passes `hiddenForMs` to `onVisible`; the provider compares it with `CASE_REFRESH_AFTER_HIDDEN_MS = 5_000`. Not changed: the unread-count refresh when the stream reconnects.
 - Use hidden time, not freshness: SSE pauses the moment the tab hides, so time away is what decides whether events were missed.
 
 ---
 
-## Phase 3 — Network efficiency (mechanical, broad)
+## Phase 3 — Network efficiency (mechanical, broad) — ⏳ not started
 
-### 3.1 Forward `AbortSignal` into every read
+### 3.1 Forward `AbortSignal` into every read (downgraded)
+- Baseline: typing a search sends **one** request (the 300ms debounce works), so there's rarely an in-flight request to cancel. Still cheap to do, but lowest priority in this phase.
 - Add an optional `{ signal }` argument to each GET fetcher in `src/apis/*.ts` and pass it to axios (`apiClient.get(url, { params, signal })`).
 - Wrap every query function: `queryFn: ({ signal }) => fetchX({ signal })`. Don't pass fetchers directly once they take arguments, or the whole query context gets passed as the first argument.
 - Check the 401 refresh interceptor: the retried request reuses `originalRequest`, signal included, which is the correct behaviour. A refresh shared across requests must not be aborted by one cancelled caller.
@@ -157,7 +186,9 @@ Measured on the **dev server** with a debugger attached, so script and render ti
 
 ---
 
-## Phase 4 — Hover data preloading (behaviour change, measure against Phase 0)
+## Phase 4 — Hover data preloading (behaviour change, measure against Phase 0) — ⏳ not started
+
+Baseline: an uncached merchant tab skeletons for 450–550ms; hover fetches nothing today.
 
 Opt in per route rather than globally. Every loader returns early on preload today, and that stays the default.
 
@@ -173,7 +204,7 @@ Opt in per route rather than globally. Every loader returns early on preload tod
 
 ---
 
-## Phase 5 — Bundle
+## Phase 5 — Bundle — ⏳ not started
 
 ### 5.1 Lazy-load the calendar (`react-day-picker`)
 - Wrap `Calendar` in a `lazy()` import, rendered inside the popover content with a sized Suspense fallback. Three call sites:
@@ -187,11 +218,25 @@ Opt in per route rather than globally. Every loader returns early on preload tod
 
 ---
 
-## Phase 6 — Infrastructure decision: serve the API same-origin (biggest latency win)
+## Phase 6 — Infrastructure decision: serve the API same-origin (biggest latency win) — ⏳ needs your decision
 
 - Every request sends `Authorization: Bearer`, so every request triggers a CORS preflight. The BE sets `maxAge: 86400`, but Chrome caps that at 2h, and the preflight cache is keyed per **full URL including the query string**. Every new search term, cursor, filter combination or case ID costs an extra round trip.
 - Option: route `/api/*` on the frontend's origin to the separately hosted backend (Cloudflare route or Worker proxy). All preflights disappear, and cookies become same-site.
 - Needs an owner decision on hosting and the cookie domain. It can be discussed in parallel with Phases 1–5.
+
+---
+
+## Phase 7 — Backend: slow endpoints (new, from the baseline) — ⏳ not started
+
+- **`GET /api/cases/:id`**: 0.7–1.5s per call in the baseline, the slowest endpoint by far. It blocks the case page (content waits for it) and every tab-return refresh after more than 5s away. Profile its DB queries in the BE (`onboarding-portal-assanpay-BE`, `src/modules/cases/`): count the queries per request, look for sequential awaits that could run in parallel, and check indexes on the lookups. The test DB can be used.
+- Secondary: `GET /api/dashboard/workload` (613ms), `GET /api/cases` with a search term (665ms vs ~350–470ms without).
+- Verify: time each endpoint before and after, with the same case and filters.
+
+---
+
+## Phase 8 — Virtualizer reflow on sort (new, low) — ⏳ not started
+
+- The trace shows `@tanstack/react-virtual`'s `measureElement` forcing layout for 41–74ms on each sort change, a cost that also exists in production. Check whether rows are re-measured unnecessarily (e.g. a new ref callback on every render, or measuring rows whose height can't change). Fix only if a production build confirms it matters.
 
 ---
 
@@ -211,11 +256,11 @@ Opt in per route rather than globally. Every loader returns early on preload tod
 
 ## Verification
 
-1. `bun run typecheck` and `bun run lint` after each phase (needs Phase 0 install).
-2. Re-run the Phase 0 baseline flows after Phases 1, 3 and 4 and compare request counts and timings.
-3. Manual checks:
-   - Sort change keeps rows dimmed with no skeleton, and merchant tabs are still cached afterwards.
-   - A new sub-merchant draft appears in the case documents-review dropdown right away.
-   - Alt-tab under 5s makes no case refetch; over 5s makes one.
-   - Hovering a merchant tab or config link fetches its data; hovering a table row fetches only the JS chunk.
-   - The date picker downloads `react-day-picker` only when opened.
+1. `bun run typecheck` and `bun run lint` after each phase. Lint must stay at the 6 baseline errors.
+2. Measure each change in the browser before and after (Chrome DevTools MCP), as done for Phases 1 and 2. Measurement scripts used so far live in the session scratchpad, which may be cleared, so recreate them if needed.
+3. Checks:
+   - ✅ Returning to an already-loaded sort shows cached rows with no skeleton, and merchant tabs stay cached after a sort change.
+   - ⏳ A new sub-merchant draft appears in the case documents-review dropdown right away (needs your OK).
+   - ✅ Alt-tab under 5s makes no case refetch; over 5s makes one.
+   - ⏳ Hovering a merchant tab or config link fetches its data; hovering a table row fetches only the JS chunk (Phase 4).
+   - ⏳ The date picker downloads `react-day-picker` only when opened (Phase 5).
