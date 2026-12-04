@@ -11,7 +11,6 @@ import { FileQuestion } from 'lucide-react'
 
 import { ErrorPage } from '#/components/error-state'
 import { ThemeProvider } from '#/components/theme-provider'
-import { API_BASE_URL } from '#/config/client-env'
 import { ButtonLink } from '#/components/ui/button'
 import { Toaster } from '#/components/ui/sonner'
 import { useIsMobile } from '#/hooks/use-mobile'
@@ -48,14 +47,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         rel: 'icon',
         type: 'image/svg+xml',
         href: '/favicon.svg',
-      },
-      {
-        // Open the API connection while the JS downloads, so the session
-        // refresh in _app's beforeLoad doesn't pay DNS + TCP + TLS first.
-        // use-credentials matches apiClient's withCredentials requests.
-        rel: 'preconnect',
-        href: new URL(API_BASE_URL).origin,
-        crossOrigin: 'use-credentials',
       },
       {
         // Fetch the self-hosted font alongside the CSS instead of after it
